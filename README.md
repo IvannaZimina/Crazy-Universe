@@ -275,6 +275,28 @@ See docs/DATABASE.md for the database schema, ER diagram, and LocalDB setup deta
 
 ---
 
+## Vol.4 (Task 7-1) — Entity Framework Core Persistence & SOLID/DDD Refactoring
+
+Task 7-1 adds Entity Framework Core (`EfCore`) as another storage provider alongside JSON, XML, and ADO.NET LocalDB, while keeping the existing `IWorldStorage` contract and silent atomic restore intact.
+
+### 1. Inheritance Mapping (TPH)
+
+The EF Core model uses **Table-per-Hierarchy (TPH)** in `CrazyUniverse.Core/Persistence/Ef`, storing all animals in a single `Characters` table with a string `AnimalType` discriminator (`Monkey`, `Lion`, `Penguin`, `HoneyBadger`, `Kangaroo`, `Dolphin`, `Frog`).
+
+TPH fits our domain model best compared to TPT or TPC because all seven animal classes persist the exact same fields (`Id`, `Name`, `Description`, `Satiety`, `EnclosureId`). TPT would split them into multiple tables with extra `JOIN` operations on every load, while TPC would duplicate the same columns and constraints across seven separate tables.
+
+### 2. Separate Database & Migrations
+
+- Isolated Database: EF Core uses its own database (`CrazyUniverseEfDb` via `Storage:EfConnectionString` in `appsettings.json`) so EF migrations do not conflict with the tables auto-created by the ADO.NET `LocalDb` provider (`CrazyUniverseDb`).
+- Migrations: `CrazyUniverseDbContext` and `DesignTimeDbContextFactory` support EF Core CLI migrations (`dotnet ef migrations add InitialCreate` and `dotnet ef database update`).
+
+### 3. Storage Implementation & SOLID/DDD Cleanup
+
+- `EfWorldStorage` & `EfWorldMapper`: Implement `IWorldStorage` using `IDbContextFactory<CrazyUniverseDbContext>`, saving enclosures and animals in a single transaction and loading snapshots with `AsNoTracking()`, preserving character IDs, concrete types, mutable fields, and enclosure assignments.
+- Silent Restore: Loaded data goes through `WorldValidator` and `ZooWorld.Restore(...)`, restoring concrete animals into their `Repository<T>` collections without triggering neighbour reactions or extra log messages.
+- Clean Architecture: Startup DI in `App.xaml.cs` selects `EfCore`, `LocalDb`, `Json`, or `Xml` from `appsettings.json`, while `MainViewModel` stays decoupled from `SqlClient`, connection strings, and provider names.
+
+---
 ## Design Patterns and Factories
 
 ### AnimalFactory
@@ -351,6 +373,12 @@ The following scenarios cover the main functionality introduced across all proje
 24. Corrupt & Invalid Data Handling: Load malformed JSON/XML or semantically invalid data (e.g., Satiety = 500, duplicate ID, unknown animal type) — verify a clear error appears in the Event Log, the app does not crash, and the active world remains unchanged.
 25. File Dialog Cancellation: Cancel the Save or Open file dialog — verify the operation aborts cleanly without errors or state mutation.
 26. LocalDB (ADO.NET) Persistence: Switch Storage:Provider to LocalDb, click Save World (no file dialog shown), restart the app, and click Load World — verify relational data persists and restores cleanly via SqlWorldStorage.
+
+---
+
+### Vol.4 (Task 7-1) — EF Core Persistence
+
+27. EF Core (TPH) Save & Restore: Set `Storage:Provider` to `EfCore` in `appsettings.json`, run `dotnet ef database update` to create `CrazyUniverseEfDb`, modify animals and satiety, save the world, restart the app, and load it back — verify concrete types, IDs, fields, and enclosures restore cleanly without triggering neighbour reactions or extra log entries during load.
 
 ---
 
